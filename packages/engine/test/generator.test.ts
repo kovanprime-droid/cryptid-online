@@ -20,8 +20,6 @@ function checkDeal(d: Deal, mode: Mode, players: number) {
   if (mode === "standard") {
     expect(d.clues.some((c) => c.negated)).toBe(false);
     expect(d.clues.some((c) => c.type === "nearColor" && c.color === "black")).toBe(false);
-  } else {
-    expect(d.clues.some((c) => c.negated)).toBe(true);
   }
   // ровно одна клетка, и это answer
   const fitsAll = d.board.cells.filter((c) => d.clues.every((cl) => cellMatches(d.board, cl, c.id)));
@@ -83,6 +81,18 @@ describe("генератор раздач на тысячах случайных
     expect(answers.size).toBeGreaterThan(50);
     expect(kinds.size).toBeGreaterThan(30);
     expect(rotated).toBeGreaterThan(400);
+  });
+
+  it("продвинутый режим: отрицаний случайно, бывает и ни одного (журнал п. 10)", () => {
+    const counts = new Set<number>();
+    for (let i = 0; i < 150; i++) counts.add(generateDeal(i, "advanced", 4).clues.filter((c) => c.negated).length);
+    expect(counts.has(0)).toBe(true);
+    expect([...counts].some((n) => n >= 1)).toBe(true);
+  });
+
+  it("параметр: можно задать ровно одно отрицание", () => {
+    for (let i = 0; i < 30; i++)
+      expect(generateDeal(i, "advanced", 3, { minNegated: 1, maxNegated: 1 }).clues.filter((c) => c.negated)).toHaveLength(1);
   });
 
   it("неверное число игроков — ошибка", () => {

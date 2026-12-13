@@ -18,7 +18,7 @@ export interface Deal {
 export interface GeneratorOptions {
   /**
    * Продвинутый режим: сколько отрицательных заметок допускается.
-   * По умолчанию минимум 1, максимум — все (см. открытый вопрос в журнале).
+   * По умолчанию случайно: от 0 до всех (журнал п. 10).
    */
   minNegated?: number;
   maxNegated?: number;
@@ -81,7 +81,7 @@ export function pickClues(
   players: number,
   opts: GeneratorOptions = {},
 ): { clues: Clue[]; answer: CellId } | null {
-  const minNeg = mode === "advanced" ? (opts.minNegated ?? 1) : 0;
+  const minNeg = mode === "advanced" ? (opts.minNegated ?? 0) : 0;
   const maxNeg = mode === "advanced" ? (opts.maxNegated ?? players) : 0;
   const all = allClues(mode)
     .map((c) => ({ c, cells: clueCells(board, c) }))
