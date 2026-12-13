@@ -1,0 +1,13 @@
+{
+  "name": "Криптид онлайн",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "postCreateCommand": "npm install && npm run build",
+  "postAttachCommand": "npm start",
+  "forwardPorts": [2567],
+  "portsAttributes": {
+    "2567": { "label": "Криптид", "onAutoForward": "openBrowser" }
+  },
+  "customizations": {
+    "codespaces": { "openFiles": ["README.md"] }
+  }
+}
