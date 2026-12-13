@@ -1,0 +1,17 @@
+{
+  "_описание": "6 элементов поля. Каждый: 3 ряда x 6 столбцов, гексы с плоским верхом. Столбцы 1,3,5 (в коде 0,2,4) выше соседних на полклетки. Номер элемента в левом верхнем углу. Местность: W вода, D пустыня, M горы, F лес, S болото. Животные: B медведи, J ягуары, null нет.",
+  "tiles": {
+    "1": {"terrain": [["W","W","W","W","F","F"],["S","S","W","D","F","F"],["S","S","D","D","D","F"]],
+          "animal":  [[null,null,null,null,null,null],[null,null,null,null,null,null],[null,null,null,"B","B","B"]]},
+    "2": {"terrain": [["S","F","F","F","F","F"],["S","S","F","D","D","D"],["S","M","M","M","M","D"]],
+          "animal":  [["J","J","J",null,null,null],[null,null,null,null,null,null],[null,null,null,null,null,null]]},
+    "3": {"terrain": [["S","S","F","F","F","W"],["S","S","F","M","W","W"],["M","M","M","M","W","W"]],
+          "animal":  [[null,null,null,null,null,null],["J","J",null,null,null,null],["J",null,null,null,null,null]]},
+    "4": {"terrain": [["D","D","M","M","M","M"],["D","D","M","W","W","W"],["D","D","D","F","F","F"]],
+          "animal":  [[null,null,null,null,null,null],[null,null,null,null,null,"J"],[null,null,null,null,null,"J"]]},
+    "5": {"terrain": [["S","S","S","M","M","M"],["S","D","D","W","M","M"],["D","D","W","W","W","W"]],
+          "animal":  [[null,null,null,null,null,null],[null,null,null,null,null,"B"],[null,null,null,null,"B","B"]]},
+    "6": {"terrain": [["D","D","S","S","S","F"],["M","M","S","S","F","F"],["M","W","W","W","W","F"]],
+          "animal":  [["B",null,null,null,null,null],["B",null,null,null,null,null],[null,null,null,null,null,null]]}
+  }
+}
