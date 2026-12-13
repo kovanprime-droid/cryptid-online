@@ -1,12 +1,17 @@
 {
   "name": "cryptid-online",
   "private": true,
+  "type": "module",
   "workspaces": [
     "packages/*"
   ],
   "scripts": {
-    "test": "npm test -w @cryptid/engine",
-    "typecheck": "npm run typecheck -w @cryptid/engine",
+    "test": "vitest run",
+    "typecheck": "npm run typecheck --workspaces",
+    "build": "npm run build -w @cryptid/client",
+    "start": "npm run start -w @cryptid/server",
+    "play": "npm run build && npm start",
+    "e2e": "tsx tools/e2e.ts",
     "render": "tsx tools/render-deals.ts"
   },
   "devDependencies": {
