@@ -1,5 +1,7 @@
 # Криптид онлайн
 
+[![CI](https://github.com/kovanprime-droid/cryptid-online/actions/workflows/ci.yml/badge.svg)](https://github.com/kovanprime-droid/cryptid-online/actions/workflows/ci.yml)
+
 Пет-проект для игры с друзьями в браузере. Только для личного использования.
 
 ## Как поиграть (без установки на компьютер)
@@ -42,3 +44,9 @@ npm run play         # собрать клиент и запустить игр�
 npm run e2e          # сквозная проверка в браузере (после npm run build)
 npm run render -- out 2026:standard:3 1312:advanced:4   # картинки раздач
 ```
+
+
+## Тесты и CI
+
+- `npm test` — все автотесты, `npm run coverage` — они же с отчётом о покрытии кода (HTML в папке `coverage/`).
+- GitHub Actions на каждый push в `main` и каждый PR: проверка типов, тесты с покрытием, сборка клиента. Сводка покрытия — на странице запуска, полный отчёт — в артефакте `coverage-report`.
