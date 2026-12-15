@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Room } from "@colyseus/sdk";
 import type { Mode } from "@cryptid/engine";
 import { Game } from "./Game";
-import { createRoom, inviteUrl, newKey, setUrl, useRoom } from "./net";
+import { createRoom, inviteUrl, loadSeat, newKey, saveSeat, setUrl, useKeepAlive, useRoom } from "./net";
 
 export function App() {
   const params = new URLSearchParams(location.search);
@@ -18,6 +18,7 @@ export function App() {
           const k = newKey();
           const room = await createRoom(k, n, mode);
           setUrl(room.roomId, k);
+          saveSeat(room.roomId, k, n);
           setName(n);
           setCreated(room);
           setKey(k);
@@ -29,9 +30,11 @@ export function App() {
   if (!key) {
     return (
       <JoinForm
-        onJoin={(n) => {
-          const k = newKey();
+        saved={loadSeat(roomId)}
+        onJoin={(n, savedKey) => {
+          const k = savedKey ?? newKey();
           setUrl(roomId, k);
+          saveSeat(roomId, k, n);
           setName(n);
           setKey(k);
         }}
@@ -90,12 +93,21 @@ function ModePicker({ mode, onChange, disabled }: { mode: Mode; onChange: (m: Mo
   );
 }
 
-function JoinForm({ onJoin }: { onJoin: (name: string) => void }) {
+function JoinForm({ saved, onJoin }: { saved: { key: string; name: string } | null; onJoin: (name: string, savedKey?: string) => void }) {
   const [name, setName] = useState("");
   return (
     <div className="center-card">
       <h1>Криптид онлайн</h1>
-      <p>Вас пригласили в комнату.</p>
+      {saved && (
+        <>
+          <p>На этом устройстве вы уже входили в эту комнату{saved.name ? ` как «${saved.name}»` : ""}.</p>
+          <button onClick={() => onJoin(saved.name, saved.key)} data-testid="resume">
+            Вернуться в игру
+          </button>
+          <p className="hint">Или войдите ещё одним игроком (например, чтобы играть за нескольких в разных вкладках):</p>
+        </>
+      )}
+      {!saved && <p>Вас пригласили в комнату.</p>}
       <label>
         Ваше имя
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={20} data-testid="name" />
@@ -103,12 +115,14 @@ function JoinForm({ onJoin }: { onJoin: (name: string) => void }) {
       <button onClick={() => onJoin(name)} data-testid="join">
         Войти
       </button>
+      <p className="hint">Если партия уже идёт и вы из неё выпали, введите тот же ник — вернётесь на своё место.</p>
     </div>
   );
 }
 
 function RoomScreen({ roomId, myKey, name, initial }: { roomId: string; myKey: string; name: string; initial: Room | null }) {
   const { view, status, error, clearError, send } = useRoom(roomId, myKey, name, initial);
+  useKeepAlive();
 
   let banner: string | null = null;
   if (status === "reconnecting") banner = "Связь потеряна, переподключаемся…";

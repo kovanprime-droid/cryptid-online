@@ -13,6 +13,11 @@ export const CLIENT_DIST = join(here, "../../client/dist");
 /** HTTP-сервер: собранный клиент + комнаты Colyseus на одном порту. */
 export async function startServer(port: number) {
   const app = express();
+  // Пока открыта вкладка с игрой, клиент раз в несколько минут стучится сюда,
+  // чтобы бесплатный хостинг не усыпил сервер посреди партии.
+  app.get("/ping", (_req, res) => {
+    res.set("Cache-Control", "no-store").send("ok");
+  });
   if (existsSync(CLIENT_DIST)) app.use(express.static(CLIENT_DIST));
   const httpServer = createServer(app);
   const gameServer = new Server({ transport: new WebSocketTransport({ server: httpServer }), greet: false });

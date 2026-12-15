@@ -125,6 +125,39 @@ try {
     check((await p.getByTestId("my-clue").innerText()) === before, "после перезагрузки вкладка вернулась на своё место");
   }
 
+  // вкладку закрыли совсем → открыли ссылку-приглашение заново → «Вернуться в игру»
+  {
+    const p = pages[2];
+    const before = await p.getByTestId("my-clue").innerText();
+    await p.close();
+    pages.splice(2, 1);
+    await p1.getByTestId("wait-left").waitFor();
+    check(/ждём ещё [45]:\d\d/.test(await p1.getByTestId("wait-left").innerText()), "остальные видят, что игрок отключился, и сколько его ждут");
+    await p1.screenshot({ path: `${out}/2_игрок_отключился.png` });
+    const p3 = await newPage();
+    await p3.goto(invite);
+    await p3.getByTestId("resume").click();
+    await p3.locator(".game").waitFor();
+    check((await p3.getByTestId("my-clue").innerText()) === before, "по ссылке-приглашению на том же устройстве — вернулся на своё место");
+    await p1.getByTestId("wait-left").waitFor({ state: "detached" });
+
+    // то же, но с другого устройства (чистый браузер) — по нику
+    await p3.close();
+    pages.splice(pages.indexOf(p3), 1);
+    await p1.getByTestId("wait-left").waitFor();
+    const other = await browser.newContext({ viewport: { width: 1400, height: 820 }, deviceScaleFactor: 2 });
+    const p4 = await other.newPage();
+    p4.on("pageerror", (e) => errors.push(String(e)));
+    pages.push(p4);
+    await p4.goto(invite);
+    check((await p4.getByTestId("resume").count()) === 0, "на другом устройстве кнопки «Вернуться» нет");
+    await p4.getByTestId("name").fill(" вера ");
+    await p4.getByTestId("join").click();
+    await p4.locator(".game").waitFor();
+    check((await p4.getByTestId("my-clue").innerText()) === before, "с другого устройства по тому же нику — вернулся на своё место");
+    await p1.getByTestId("wait-left").waitFor({ state: "detached" });
+  }
+
   // неудачный Поиск (если есть подходящая клетка, отличная от логова)
   {
     const cur = state().current;

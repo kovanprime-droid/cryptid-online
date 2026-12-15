@@ -167,7 +167,7 @@ export function Game({ view, send }: { view: ClientView; send: (a: ClientAction)
               <li key={i} className={i === g.current && g.phase !== "finished" ? "current" : ""}>
                 <Swatch p={i} /> {p.name}
                 {i === me ? " (вы)" : ""}
-                {!p.connected && <span className="off"> — отключился, ждём до 5 минут</span>}
+                {!p.connected && <WaitLeft seconds={p.secondsLeft} />}
               </li>
             ))}
           </ol>
@@ -236,4 +236,25 @@ function logText(e: LogEntry, names: string[]): string | null {
     default:
       return null;
   }
+}
+
+/** «Отключился, ждём ещё 4:12» — обратный отсчёт от последнего значения с сервера. */
+function WaitLeft({ seconds }: { seconds: number | null }) {
+  const [left, setLeft] = useState(seconds);
+  useEffect(() => {
+    setLeft(seconds);
+    if (seconds === null) return;
+    const start = Date.now();
+    const t = setInterval(() => setLeft(Math.max(0, seconds - Math.floor((Date.now() - start) / 1000))), 1000);
+    return () => clearInterval(t);
+  }, [seconds]);
+  if (left === null) return <span className="off"> — отключился</span>;
+  const mm = Math.floor(left / 60);
+  const ss = String(left % 60).padStart(2, "0");
+  return (
+    <span className="off" data-testid="wait-left">
+      {" "}
+      — отключился, ждём ещё {mm}:{ss}
+    </span>
+  );
 }

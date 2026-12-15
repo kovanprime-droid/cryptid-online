@@ -24,13 +24,22 @@ export interface Member {
   key: string;
   name: string;
   connected: boolean;
+  /** Когда отключился (мс), пока не вернулся. */
+  leftAt: number | null;
 }
+
+/** Результат входа: replacedKey — прежний ключ игрока, если он вернулся по нику с другого устройства. */
+export type JoinResult = { ok: true; replacedKey?: string } | { ok: false; error: string };
 
 export type Result = { ok: true } | { ok: false; error: string };
 
 export interface SessionOptions {
   /** Случайность: по умолчанию криптографический генератор Node. */
   random?: (maxExclusive: number) => number;
+  /** Часы (мс): по умолчанию Date.now. */
+  now?: () => number;
+  /** Сколько секунд ждём отключившегося (для показа «ждём ещё N мин»). */
+  reconnectSeconds?: number;
 }
 
 export class GameSession {
@@ -41,9 +50,13 @@ export class GameSession {
   order: string[] | null = null;
   state: GameState | null = null;
   private random: (n: number) => number;
+  private now: () => number;
+  private reconnectSeconds: number;
 
   constructor(opts: SessionOptions = {}) {
     this.random = opts.random ?? ((n) => randomInt(n));
+    this.now = opts.now ?? Date.now;
+    this.reconnectSeconds = opts.reconnectSeconds ?? 300;
   }
 
   get started(): boolean {
@@ -62,31 +75,82 @@ export class GameSession {
     return i < 0 ? null : i;
   }
 
-  /** Вход или возврат игрока. */
-  join(key: string, name: string): Result {
+  /** Отключившийся игрок партии с таким ником (без учёта регистра и лишних пробелов). */
+  private seatByName(name: unknown): Member | undefined {
+    const n = normName(name);
+    if (!n || !this.started) return undefined;
+    return this.members.find((m) => !m.connected && normName(m.name) === n);
+  }
+
+  /** Можно ли войти (проверка до подключения, без изменений). */
+  admit(key: string, name: unknown): { ok: true } | { ok: false; error: string } {
     if (!key) return { ok: false, error: "Нет ключа игрока" };
+    if (this.member(key)) return { ok: true };
+    if (this.started) {
+      if (this.seatByName(name)) return { ok: true };
+      return { ok: false, error: "Партия уже идёт. Чтобы вернуться в неё, введите тот же ник, что был у вас в игре" };
+    }
+    if (this.members.length >= MAX_PLAYERS) return { ok: false, error: "В комнате уже 5 игроков" };
+    return { ok: true };
+  }
+
+  /**
+   * Вход или возврат игрока. Вернуться можно по своему ключу (та же ссылка)
+   * или, если партия идёт, по тому же нику — тогда место переходит на новый ключ.
+   */
+  join(key: string, name: string): JoinResult {
+    const a = this.admit(key, name);
+    if (!a.ok) return a;
     const existing = this.member(key);
     if (existing) {
       existing.connected = true;
-      if (!this.started && name) existing.name = cleanName(name, this.members.length);
+      existing.leftAt = null;
+      if (!this.started && name) existing.name = this.uniqueName(name, existing);
       return { ok: true };
     }
-    if (this.started) return { ok: false, error: "Партия уже идёт" };
-    if (this.members.length >= MAX_PLAYERS) return { ok: false, error: "В комнате уже 5 игроков" };
-    this.members.push({ key, name: cleanName(name, this.members.length + 1), connected: true });
+    const byName = this.seatByName(name);
+    if (byName) {
+      const old = byName.key;
+      byName.key = key;
+      byName.connected = true;
+      byName.leftAt = null;
+      this.order = this.order!.map((k) => (k === old ? key : k));
+      if (this.hostKey === old) this.hostKey = key;
+      return { ok: true, replacedKey: old };
+    }
+    this.members.push({ key, name: this.uniqueName(name, null), connected: true, leftAt: null });
     if (this.hostKey === null) this.hostKey = key;
     return { ok: true };
   }
 
-  /** Игрок отключился. В лобби он просто уходит; в партии — ждём его (таймер в комнате). */
+  /** Ник без повторов в комнате: второй «Саша» станет «Саша 2». */
+  private uniqueName(name: unknown, self: Member | null): string {
+    const base = cleanName(name, this.members.length + (self ? 0 : 1));
+    const taken = new Set(this.members.filter((m) => m !== self).map((m) => normName(m.name)));
+    if (!taken.has(normName(base))) return base;
+    for (let i = 2; ; i++) {
+      const cand = `${base.slice(0, 17)} ${i}`;
+      if (!taken.has(normName(cand))) return cand;
+    }
+  }
+
+  /** Связь с игроком пропала (может вернуться). */
   disconnect(key: string) {
+    const m = this.member(key);
+    if (!m || !m.connected) return;
+    m.connected = false;
+    m.leftAt = this.now();
+  }
+
+  /** Игрок окончательно ушёл. В лобби — убираем его; в партии — ждём (таймер в комнате). */
+  leave(key: string) {
     const m = this.member(key);
     if (!m) return;
     if (!this.started) {
       this.members = this.members.filter((x) => x.key !== key);
       if (this.hostKey === key) this.hostKey = this.members[0]?.key ?? null;
     } else {
-      m.connected = false;
+      this.disconnect(key);
     }
   }
 
@@ -134,6 +198,12 @@ export class GameSession {
     if (r.ok) this.state = r.state;
   }
 
+  /** Сколько ещё ждём отключившегося игрока партии. */
+  private secondsLeft(m: Member): number | null {
+    if (m.connected || m.leftAt === null || !this.started || this.finished) return null;
+    return Math.max(0, Math.ceil(this.reconnectSeconds - (this.now() - m.leftAt) / 1000));
+  }
+
   viewFor(key: string): ClientView {
     const seat = this.seatOf(key);
     return {
@@ -148,7 +218,7 @@ export class GameSession {
       seats: this.order
         ? this.order.map((k) => {
             const m = this.member(k)!;
-            return { name: m.name, connected: m.connected };
+            return { name: m.name, connected: m.connected, secondsLeft: this.secondsLeft(m) };
           })
         : null,
       mySeat: seat,
@@ -157,8 +227,12 @@ export class GameSession {
   }
 }
 
+function normName(name: unknown): string {
+  return typeof name === "string" ? name.trim().replace(/\s+/g, " ").toLowerCase().slice(0, 20) : "";
+}
+
 function cleanName(name: unknown, n: number): string {
-  const s = typeof name === "string" ? name.trim().slice(0, 20) : "";
+  const s = typeof name === "string" ? name.trim().replace(/\s+/g, " ").slice(0, 20) : "";
   return s || `Игрок ${n}`;
 }
 

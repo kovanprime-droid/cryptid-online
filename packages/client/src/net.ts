@@ -33,6 +33,45 @@ export function inviteUrl(roomId: string): string {
   return u.toString();
 }
 
+/** Мои места в комнатах на этом устройстве: чтобы вернуться, даже открыв ссылку-приглашение заново. */
+interface Seat {
+  key: string;
+  name: string;
+}
+const SEATS = "cryptid-seats";
+function readSeats(): Record<string, Seat & { at: number }> {
+  try {
+    return JSON.parse(localStorage.getItem(SEATS) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+export function loadSeat(roomId: string): Seat | null {
+  const s = readSeats()[roomId];
+  return s && typeof s.key === "string" ? { key: s.key, name: s.name ?? "" } : null;
+}
+export function saveSeat(roomId: string, key: string, name: string) {
+  try {
+    const all = readSeats();
+    all[roomId] = { key, name, at: Date.now() };
+    // Храним только последние 20 комнат.
+    const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 20);
+    localStorage.setItem(SEATS, JSON.stringify(Object.fromEntries(keep)));
+  } catch {
+    /* приватный режим браузера — просто не запоминаем */
+  }
+}
+
+/** Не даём бесплатному хостингу уснуть, пока открыта игра. */
+export function useKeepAlive() {
+  useEffect(() => {
+    const t = setInterval(() => {
+      fetch("/ping", { cache: "no-store" }).catch(() => {});
+    }, 4 * 60 * 1000);
+    return () => clearInterval(t);
+  }, []);
+}
+
 export async function createRoom(key: string, name: string, mode: Mode): Promise<Room> {
   return client.create("cryptid", { key, name, mode });
 }
@@ -89,7 +128,7 @@ export function useRoom(roomId: string, key: string, name: string, initial: Room
         if (/not found|не найден/i.test(msg)) {
           setStatus("failed");
           setError("Комната не найдена: возможно, она уже закрыта");
-        } else if (/Партия уже идёт|5 игроков/.test(msg)) {
+        } else if (/Партия уже идёт|5 игроков|Нет ключа/.test(msg)) {
           setStatus("failed");
           setError(msg);
         } else {

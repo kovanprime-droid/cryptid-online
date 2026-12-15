@@ -55,7 +55,7 @@ describe("лобби", () => {
 
   it("уход из лобби убирает игрока и передаёт роль создателя", () => {
     const s = lobby(3);
-    s.disconnect("k0");
+    s.leave("k0");
     expect(s.members.length).toBe(2);
     expect(s.hostKey).toBe("k1");
   });
@@ -167,4 +167,65 @@ describe("действия", () => {
     s.start("k0");
     expect(s.state!.answer).toBe(generateDeal(12345, "standard", 3).answer);
   });
+
+  it("обрыв в лобби не выкидывает сразу: вернулся по ключу — тот же ник", () => {
+    const s = lobby(3);
+    s.disconnect("k1");
+    expect(s.members.length).toBe(3);
+    expect(s.member("k1")!.connected).toBe(false);
+    expect(s.join("k1", "").ok).toBe(true);
+    expect(s.member("k1")!.name).toBe("Имя 1");
+    expect(s.member("k1")!.connected).toBe(true);
+  });
+
+  it("одинаковые ники в лобби различаются номером", () => {
+    const s = new GameSession();
+    s.join("a", "Саша");
+    s.join("b", " саша ");
+    s.join("c", "Саша");
+    expect(s.members.map((m) => m.name)).toEqual(["Саша", "саша 2", "Саша 3"]);
+    // повторный вход со своим ником не переименовывает
+    s.join("a", "Саша");
+    expect(s.member("a")!.name).toBe("Саша");
+  });
+
+  it("возврат в партию по тому же нику с другого устройства: место, заметка, роль создателя", () => {
+    const s = lobby(3);
+    s.start("k0");
+    const seat = s.seatOf("k0");
+    const clue = s.viewFor("k0").game!.myClue;
+    // пока игрок на связи, занять его место по нику нельзя
+    expect(s.admit("x", "Имя 0").ok).toBe(false);
+    s.disconnect("k0");
+    // чужой ник не пускает
+    const bad = s.join("x", "Кто-то");
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.error).toMatch(/тот же ник/);
+    const r = s.join("new", "  имя   0 ");
+    expect(r).toEqual({ ok: true, replacedKey: "k0" });
+    expect(s.seatOf("new")).toBe(seat);
+    expect(s.member("k0")).toBeUndefined();
+    expect(s.hostKey).toBe("new");
+    expect(s.viewFor("new").game!.myClue).toEqual(clue);
+    expect(s.viewFor("new").seats![seat!].connected).toBe(true);
+    // старый ключ больше не действует
+    expect(s.act("k0", { type: "voteHint", agree: true }).ok).toBe(false);
+  });
+
+  it("отключившемуся показывается, сколько его ещё ждут", () => {
+    let t = 1_000_000;
+    const s = new GameSession({ now: () => t, reconnectSeconds: 300 });
+    for (let i = 0; i < 3; i++) s.join(`k${i}`, `Имя ${i}`);
+    s.start("k0");
+    expect(s.viewFor("k0").seats!.every((x) => x.secondsLeft === null)).toBe(true);
+    s.disconnect("k1");
+    t += 61_000;
+    const seat = s.seatOf("k1")!;
+    expect(s.viewFor("k0").seats![seat].secondsLeft).toBe(239);
+    t += 1_000_000;
+    expect(s.viewFor("k0").seats![seat].secondsLeft).toBe(0);
+    s.join("k1", "");
+    expect(s.viewFor("k0").seats![seat].secondsLeft).toBeNull();
+  });
 });
+

@@ -13,6 +13,8 @@ export type ClientAction =
 export interface SeatInfo {
   name: string;
   connected: boolean;
+  /** Отключился: сколько секунд партия ещё его ждёт. */
+  secondsLeft: number | null;
 }
 
 /** Всё, что получает конкретный клиент. Чужие заметки и логово сюда не попадают (viewFor). */
