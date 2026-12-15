@@ -147,7 +147,7 @@ function RoomScreen({ roomId, myKey, name, initial }: { roomId: string; myKey: s
           {error} <span className="close">×</span>
         </div>
       )}
-      {view.game ? <Game view={view} send={(a) => send("action", a)} /> : <Lobby roomId={roomId} view={view} send={send} />}
+      {view.game ? <Game roomId={roomId} view={view} send={(a) => send("action", a)} /> : <Lobby roomId={roomId} view={view} send={send} />}
     </div>
   );
 }

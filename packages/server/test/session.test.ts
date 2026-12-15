@@ -229,3 +229,33 @@ describe("действия", () => {
   });
 });
 
+
+describe("общая подсказка через комнату (этап 4)", () => {
+  it("голоса видны всем, текст подсказки — только после открытия; при 4 игроках хватает трёх голосов", () => {
+    const s = lobby(4, (k) => k - 1);
+    expect(s.start("k0").ok).toBe(true);
+    // голосовать можно в любой момент, даже во время расстановки кубов
+    const voters = s.order!.slice(0, 2);
+    for (const k of voters) expect(s.act(k, { type: "voteHint", agree: true }).ok).toBe(true);
+    const v = s.viewFor(s.order![3]);
+    expect(v.game!.hintVotes.filter(Boolean)).toHaveLength(2);
+    expect(v.game!.hintRevealed).toBe(false);
+    expect(v.game!.hint).toBeNull();
+    // отзыв голоса
+    expect(s.act(voters[1], { type: "voteHint", agree: false }).ok).toBe(true);
+    expect(s.viewFor(s.order![3]).game!.hintVotes.filter(Boolean)).toHaveLength(1);
+    // третий и четвёртый голос: открывается на третьем
+    expect(s.act(voters[1], { type: "voteHint", agree: true }).ok).toBe(true);
+    expect(s.act(s.order![2], { type: "voteHint", agree: true }).ok).toBe(true);
+    for (const k of s.order!) {
+      const g = s.viewFor(k).game!;
+      expect(g.hintRevealed).toBe(true);
+      expect(g.hint).not.toBeNull();
+    }
+    expect(s.act(s.order![3], { type: "voteHint", agree: true }).ok).toBe(false);
+  });
+
+  it("неправильный голос отклоняется", () => {
+    expect(toEngineAction({ type: "voteHint", agree: "да" }, 0)).toBeNull();
+  });
+});
