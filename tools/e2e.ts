@@ -116,6 +116,44 @@ try {
     await penaltyIfNeeded();
   }
 
+  // этап 4: личный блокнот — пометка на клетке, видна только себе, переживает перезагрузку
+  {
+    const p = pages[1];
+    await p.getByTestId("tool-no").click();
+    await clickCell(p, 0);
+    await p.getByTestId("tool-star").click();
+    await clickCell(p, 1);
+    await p.keyboard.press("Escape");
+    check((await p.locator('[data-cell="0"]').getAttribute("data-mark")) === "no", "блокнот: пометка ✗ поставлена");
+    check((await p.locator('[data-cell="1"]').getAttribute("data-mark")) === "star", "блокнот: пометка ★ поставлена");
+    await p.locator('[data-cell="2"]').click({ button: "right", force: true });
+    check((await p.locator('[data-cell="2"]').getAttribute("data-mark")) === "no", "блокнот: правая кнопка ставит пометку");
+    await p.locator("textarea").first().fill("не вода?");
+    check((await pages[0].locator("[data-mark]").count()) === 0, "чужие пометки другим игрокам не видны");
+    await p.locator('[data-cell="1"]').hover({ force: true });
+    check((await p.getByTestId("cellinfo").innerText()).includes("пометка"), "строка под полем описывает клетку под курсором");
+    await p.screenshot({ path: `${out}/5_блокнот.png` });
+  }
+
+  // этап 4: общая подсказка — голосование всех трёх игроков
+  {
+    for (let i = 0; i < 2; i++) await pages[i].getByTestId("vote-hint").click();
+    await pages[2].getByText("Голосов: 2 из 3").waitFor();
+    check(true, "все видят, сколько голосов за подсказку");
+    await pages[2].getByTestId("vote-hint").click();
+    for (const p of pages) await p.locator(".hintbox.open").waitFor();
+    const t = await pages[0].getByTestId("hint").innerText();
+    check(t.includes("НЕТ заметок"), `подсказка открылась у всех: «${t.split("\n").at(-1)}»`);
+  }
+
+  // этап 4: история ходов — наведение подсвечивает клетку
+  {
+    const p = pages[0];
+    await p.locator("[data-testid=history] li.h-ask").first().hover();
+    check((await p.locator(".hl-ring").count()) === 1, "наведение на запись истории подсвечивает клетку на поле");
+    await p.screenshot({ path: `${out}/6_подсказка_и_история.png` });
+  }
+
   // перезагрузка вкладки посреди партии
   {
     const p = pages[1];
@@ -123,6 +161,8 @@ try {
     await p.reload();
     await p.locator(".game").waitFor();
     check((await p.getByTestId("my-clue").innerText()) === before, "после перезагрузки вкладка вернулась на своё место");
+    check((await p.locator("[data-mark]").count()) === 3, "пометки блокнота сохранились после перезагрузки");
+    check((await p.locator("textarea").first().inputValue()) === "не вода?", "записи о соперниках сохранились");
   }
 
   // вкладку закрыли совсем → открыли ссылку-приглашение заново → «Вернуться в игру»
