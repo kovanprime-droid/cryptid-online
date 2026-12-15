@@ -20,7 +20,7 @@ interface JoinOptions {
 export class CryptidRoom extends Room {
   maxClients = 10;
   autoDispose = false;
-  session = new GameSession();
+  session = new GameSession({ reconnectSeconds: RECONNECT_SECONDS });
   /** sessionId соединения → key игрока. */
   private keyBySession = new Map<string, string>();
   private abandonTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -31,7 +31,14 @@ export class CryptidRoom extends Room {
 
     this.onMessage("setMode", (client, mode: Mode) => this.handle(client, (k) => this.session.setMode(k, mode)));
     // Комнату не запираем (lock): иначе вернуться по ссылке нельзя. Посторонних не пускает onAuth.
-    this.onMessage("start", (client) => this.handle(client, (k) => this.session.start(k)));
+    this.onMessage("start", (client) =>
+      this.handle(client, (k) => {
+        const r = this.session.start(k);
+        // Кто отвалился ещё в лобби и не вернулся — его тоже ждём 5 минут.
+        if (r.ok) for (const m of this.session.members) if (!m.connected) this.startAbandon(m.key);
+        return r;
+      }),
+    );
     // Клиент готов принимать сообщения — присылаем ему текущий вид (первое сообщение после входа могло потеряться).
     this.onMessage("sync", (client) => {
       const key = this.keyBySession.get(client.sessionId);
@@ -44,8 +51,8 @@ export class CryptidRoom extends Room {
   onAuth(_client: Client, options: JoinOptions) {
     const key = typeof options?.key === "string" ? options.key.slice(0, 64) : "";
     if (!key) throw new Error("Нет ключа игрока");
-    if (this.session.started && !this.session.member(key)) throw new Error("Партия уже идёт");
-    if (!this.session.member(key) && this.session.members.length >= 5) throw new Error("В комнате уже 5 игроков");
+    const r = this.session.admit(key, options?.name);
+    if (!r.ok) throw new Error(r.error);
     return true;
   }
 
@@ -62,6 +69,15 @@ export class CryptidRoom extends Room {
     if (!r.ok) {
       client.leave(4002, r.error);
       return;
+    }
+    if (r.replacedKey) {
+      // Игрок вернулся по нику с другого устройства: старое соединение (если ещё висит) больше не его.
+      this.cancelAbandon(r.replacedKey);
+      for (const [sid, k] of this.keyBySession) {
+        if (k !== r.replacedKey) continue;
+        this.keyBySession.delete(sid);
+        this.clients.find((c) => c.sessionId === sid)?.leave(4001, "Вы вошли в игру с другого устройства");
+      }
     }
     this.keyBySession.set(client.sessionId, key);
     this.cancelAbandon(key);
@@ -85,7 +101,10 @@ export class CryptidRoom extends Room {
 
   onReconnect(client: Client) {
     const key = this.keyBySession.get(client.sessionId);
-    if (!key) return;
+    if (!key || !this.session.member(key)) {
+      client.leave(4001, "Вы вошли в игру с другого устройства");
+      return;
+    }
     this.session.join(key, "");
     this.cancelAbandon(key);
     this.cancelEmpty();
@@ -96,7 +115,7 @@ export class CryptidRoom extends Room {
     const key = this.keyBySession.get(client.sessionId);
     this.keyBySession.delete(client.sessionId);
     if (key && ![...this.keyBySession.values()].includes(key)) {
-      this.session.disconnect(key);
+      this.session.leave(key);
       if (this.session.started && !this.session.finished) this.startAbandon(key);
     }
     this.pushAll();
